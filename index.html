@@ -304,6 +304,29 @@ body.running .toast.on{transform:translateX(-50%) translateY(0)}
 .oldtag{font-size:10px;font-weight:700;color:var(--tx3);background:var(--bg3);border-radius:5px;padding:1px 6px}
 .cmb{font-size:11px;color:var(--teal);margin-top:4px;line-height:1.5}
 select.sel.sm{width:64px;flex:0 0 64px;padding:8px 22px 8px 10px;font-size:13px;background-position:right 8px center}
+/* ---- v2.5 : protocole d'asymétrie synchronisé avec le programme v7 ---- */
+.abdg{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;letter-spacing:.4px;
+  padding:3px 8px;border-radius:7px;text-transform:uppercase;vertical-align:middle}
+.abdg.n2{background:#E9456024;color:var(--acc2);border:1px solid #E9456055}
+.abdg.n1{background:#F5A62324;color:var(--gold);border:1px solid #F5A62355}
+.abdg.n0{background:#27C77624;color:var(--green);border:1px solid #27C77655}
+.abdg.wt{background:var(--bg3);color:var(--tx2);border:1px solid #FFFFFF18}
+.tord{display:inline-block;background:#3D7EFF22;color:#7FA8FF;font-size:10.5px;font-weight:800;
+  padding:2px 7px;border-radius:6px;margin-left:5px}
+.tqual{margin-top:9px;padding-top:9px;border-top:1px dashed #FFFFFF1A}
+.tqual .tq-lbl{font-size:11.5px;color:var(--tx2);margin-bottom:6px;font-weight:600}
+.tqual .tq-row{display:flex;gap:6px}
+.tqual button{flex:1;padding:7px 4px;border-radius:8px;background:var(--bg3);color:var(--tx2);
+  font-size:11.5px;font-weight:700;border:1px solid #FFFFFF12}
+.tqual button.on-ok{background:#27C7762A;color:var(--green);border-color:#27C77688}
+.tqual button.on-no{background:#F5A6232A;color:var(--gold);border-color:#F5A62388}
+.tqual button.on-inv{background:#E945602A;color:var(--acc2);border-color:#E9456088}
+.asym-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.asym-hdr .card-t{margin-bottom:0}
+.asym-lock{background:var(--bg3);color:var(--tx2);border-radius:8px;padding:4px 9px;font-size:10.5px;
+  font-weight:700;border:1px solid #FFFFFF12;flex-shrink:0}
+.asym-lock.on{background:#F5A62322;color:var(--gold);border-color:#F5A62366}
+.asym-stats{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 </style>
 </head>
 <body>
@@ -411,10 +434,53 @@ window.onerror=function(msg,src,ln,col,err){
   return false;
 };
 /* ==========================================================================
-   ASYMÉTRIE · Suivi d'entraînement — v2.2 (programme v7)
+   ASYMÉTRIE · Suivi d'entraînement — v2.5 (programme v7 + protocole standardisé)
    Données 100 % locales. Aucun serveur, aucun compte, aucun traçage.
+
+   JUSTIFICATION DES CHANGEMENTS v2.3 :
+   1. Mesure en Δ = R_D − R_G (répétitions) au lieu d'un seuil arbitraire en %.
+      À 10 rép., 1 rép. vaut déjà ~9,5 % : le seuil de 5 % était presque
+      impossible à atteindre sans égalité parfaite.
+   2. Protocole de test corrigé :
+      - Charge strictement identique vérifiée des deux côtés.
+      - Alternance automatique du côté de départ (G→D puis D→G) pour
+        supprimer le biais de fatigue du 2e côté.
+      - Repos court (~60 s) entre les deux côtés lors d'un test.
+      - En Séance 1, si mil et elev sont tous deux à tester, mil passe avant
+        elev pour ne pas mesurer le militaire après 3 séries de fatigue d'épaule.
+   3. Question qualité unique (Oui / Non / Invalide), affichée UNIQUEMENT
+      quand |Δ| ≤ 1, pour éviter la friction inutile tout en distinguant force
+      et stabilité (ex. curl incliné égal en rép. mais moins stable à gauche).
+   4. Cadran à 3 niveaux (N2 Rattrapage → N1 Consolidation → N0 Entretien)
+      appliqué dynamiquement via applyAsymState() SANS JAMAIS modifier PROG.
+      Décision sur les 3 derniers tests valides (protocole 2) : tolère un
+      mauvais jour isolé. Aucun ajout automatique de série gauche seule (xl).
+   5. Dissociation de tk (famille suivie) et p (priorité gauche) dans
+      markTests() et dueTestsIn() : passer en N1/N0 n'arrête jamais le suivi.
+   6. Lien explicite mil ↔ ext : tant que l'extension triceps reste en N2
+      confirmé, le développé militaire ne descend pas sous N2.
+   7. Verrou manuel optionnel par famille (ex. garder elev en N1 tant que le
+      volume visuel n'a pas rattrapé).
+   8. Moyenne des écarts absolus |Δ| sur l'accueil et l'écran Asymétrie
+      (évite que +15 % et −15 % ne s'annulent à 0 %) + bande verte −1..+1
+      sur les graphiques SVG.
    ========================================================================== */
-const APP_VERSION='2.2';
+/* CORRECTIONS v2.4 (suite à la revue par simulations) :
+      1. Interdit le saut direct N2 → N0 : il faut au moins 3 tests protocole 2
+         valides (les 2 premiers font d'abord passer par N1 Consolidation).
+      2. Anti-bruit (+2, −2, +2, −2) : le déclenchement N2 (retard) ou N1
+         (gauche devant) exige désormais 2 tests CONSÉCUTIFS de même signe,
+         et non plus « 2 sur 3 ».
+      3. Rechute rapide en N0 : si le dernier test valide en N0 présente
+         |Δ| ≥ 2, le prochain test revient automatiquement à 14 jours (au lieu
+         de 30 jours) pour détecter une régression sans attendre 2 mois.
+      4. Verrou N1 sur elev : affiche un avertissement explicite rappelant que
+         N1 ramène à 10/10 sans série en plus (verrouiller en N2 pour garder
+         12/10 tant que le volume visuel n'a pas rattrapé).
+      5. Détails d'interface : résumé de fin de séance en Δ rép. (+ %), accueil
+         plus lisible (« 1,4 rép » au lieu de « ±1.4 r »), et tempo N1 chiffré
+         (descente 3 s, pause 1 s en étirement). */
+const APP_VERSION='2.5';
 
 /* ---------- Groupes musculaires ---------- */
 const MG = {
@@ -426,70 +492,72 @@ const MG = {
   core:{n:'Gainage',old:1}, lomb:{n:'Lombaires',old:1}
 };
 
-/* ---------- Familles testées pour l'asymétrie (un test par famille) ---------- */
+/* ---------- Familles suivies pour l'asymétrie (un test de référence par famille) ---------- */
 const TK = {
   elev:'Élévations latérales unilatérales', mil:'Développé militaire unilatéral assis', split:'Split squat',
-  mol:'Mollets unilatéraux debout sur une marche', row:'Rowing haltère unilatéral', curlinc:'Curl incliné unilatéral',
+  row:'Rowing haltère unilatéral', curlinc:'Curl incliné unilatéral',
   poignet:'Curl poignet unilatéral', bss:'Bulgarian Split Squat', ext:'Extension triceps unilatérale au-dessus de la tête',
-  curlpup:'Curl pupitre unilatéral sur le dossier du banc', poignetinv:'Curl poignet inversé unilatéral'
+  curlpup:'Curl pupitre unilatéral sur le dossier du banc', poignetinv:'Curl poignet inversé unilatéral',
+  pressuni:'Développé au sol unilatéral'
 };
 
-/* ---------- Programme v6 — kit 20 kg (copie exacte du PDF v6) ----------
-   Configuration : charges des barres A et B. Une configuration « paire »
-   (un exercice au moins à deux haltères) impose A = B.
-   Exercice :
-     bar  : 'A' | 'B' | 'AB' (deux haltères) | '' (poids de corps)
-     u    : unilatéral, cible repL G / repR D        rMin/rMax : fourchette (deux haltères)
-     bw   : poids de corps   p : prioritaire gauche   e : excentrique 4 s côté gauche
-     tk   : famille du test d'asymétrie               xtra : minutes de mise en place
-     blk / role : bloc enchaîné (1 puis 2, sans repos) ; le repos du bloc est celui du rôle 2
-     pg   : progression particulière ('pause' : crunch, 'leg' : leg curl → une jambe, 'pomp' : pompes par niveaux)
-     rot  : deux exercices en alternance d'une séance à l'autre (un seul est fait)
-     xl   : une série en plus, côté gauche seul (au dernier tour du bloc où le partenaire existe, juste après lui) */
+/* ---------- Programme v7 — 3 séances / semaine · kit haltères 20 kg ----------
+   58 séries de base / semaine. Le seul levier N2 est l'écart de répétitions.
+   Tempo identique à gauche et à droite; aucune série gauche seule automatique.
+   bar: A | B | AB (paire) | '' (poids de corps); tk: famille testée.
+*/
 const PROG = [
-{ id:'s1', n:'Séance 1', sub:'Push + Quadriceps', col:1, expN:2,
-  desc:'Épaules, pectoraux, quadriceps, mollets, abdominaux',
-  cfgs:[
-    { id:'s1c1', A:4, B:6, ex:[
-      {id:'s1_elev',n:'Élévations latérales unilatérales',mg:'epau',bar:'A',sets:3,repL:12,repR:10,rest:60,u:1,p:1,tk:'elev'},
-      {id:'s1_mil',n:'Développé militaire unilatéral assis',mg:'epau',bar:'B',sets:3,repL:12,repR:10,rest:90,u:1,p:1,tk:'mil'}]},
-    { id:'s1c2', A:8, B:8, ex:[
-      {id:'s1_incl',n:'Développé incliné 30°',mg:'pect',bar:'AB',sets:3,rMin:8,rMax:12,rest:90}]},
-    { id:'s1c3', A:6, B:6, ex:[
-      {id:'s1_split',n:'Split squat',mg:'quad',bar:'AB',sets:3,repL:12,repR:10,rest:90,u:1,p:1,tk:'split'},
-      {id:'s1_ecarte',n:'Écarté couché à plat',mg:'pect',bar:'AB',sets:2,rMin:10,rMax:15,rest:60},
-      {id:'s1_mol',n:'Mollets unilatéraux debout sur une marche',mg:'mol',bar:'A',sets:2,repL:15,repR:12,rest:0,u:1,p:1,tk:'mol',blk:'A',role:1},
-      {id:'s1_crunch',n:'Crunch lesté',mg:'abs',bar:'B',sets:2,rMin:12,rMax:15,rest:60,blk:'A',role:2,pg:'pause'}]}
-  ]},
-{ id:'s2', n:'Séance 2', sub:'Pull + Ischio-jambiers + Avant-bras', col:2, expN:2,
-  desc:'Dos, biceps, ischio-jambiers, épaules, avant-bras',
-  cfgs:[
-    { id:'s2c1', A:12, B:6, ex:[
-      {id:'s2_row',n:'Rowing haltère unilatéral',mg:'dos',bar:'A',sets:3,repL:12,repR:10,rest:90,u:1,p:1,e:1,tk:'row'},
-      {id:'s2_curlinc',n:'Curl incliné unilatéral',mg:'bic',bar:'B',sets:3,repL:12,repR:10,rest:60,u:1,p:1,tk:'curlinc'}]},
-    { id:'s2c2', A:10, B:10, ex:[
-      {id:'s2_rdl',n:'Romanian Deadlift',mg:'isch',bar:'AB',sets:3,rMin:12,rMax:15,rest:90}]},
-    { id:'s2c3', A:4, B:4, ex:[
-      {id:'s2_elev',n:'Élévations latérales unilatérales',mg:'epau',bar:'A',sets:3,repL:12,repR:10,rest:0,u:1,p:1,tk:'elev',blk:'A',role:1},
-      {id:'s2_legcurl',n:'Leg curl glissé sur serviette',mg:'isch',bar:'',sets:2,rMin:8,rMax:15,rest:60,bw:1,blk:'A',role:2,pg:'leg'},
-      {id:'s2_oiseau',n:'Oiseau buste penché',mg:'dpost',bar:'AB',sets:2,rMin:12,rMax:15,rest:0,blk:'B',role:1},
-      {id:'s2_poignet',n:'Curl poignet unilatéral (paume vers le haut)',mg:'avb',bar:'A',sets:3,repL:15,repR:12,rest:60,u:1,p:1,tk:'poignet',blk:'B',role:2}]}
-  ]},
-{ id:'s3', n:'Séance 3', sub:'Jambes + Dos + Bras', col:3, expN:2,
-  desc:'Jambes, dos, pectoraux, bras, mollets, avant-bras',
-  cfgs:[
-    { id:'s3c1', A:4, B:4, ex:[
-      {id:'s3_bss',n:'Bulgarian Split Squat',mg:'quad',bar:'AB',sets:3,repL:10,repR:8,rest:90,u:1,p:1,e:1,tk:'bss',xtra:0.25}]},
-    { id:'s3c2', A:10, B:10, ex:[
-      {id:'s3_rowbanc',n:'Rowing buste penché appui banc',mg:'dos',bar:'AB',sets:3,rMin:10,rMax:12,rest:90},
-      {id:'s3_couche',n:'Développé couché haltères',mg:'pect',bar:'AB',sets:3,rMin:12,rMax:20,rest:90,rot:'couche'},
-      {id:'s3_pompes',n:'Pompes',mg:'pect',bar:'',sets:3,rMin:8,rMax:15,rest:90,bw:1,rot:'pompes',pg:'pomp'}]},
-    { id:'s3c3', A:7, B:4, ex:[
-      {id:'s3_ext',n:'Extension triceps unilatérale au-dessus de la tête',mg:'tri',bar:'B',sets:3,repL:12,repR:10,rest:0,u:1,p:1,tk:'ext',blk:'A',role:1,xl:1},
-      {id:'s3_curlpup',n:'Curl pupitre unilatéral sur le dossier du banc',mg:'bic',bar:'A',sets:2,repL:12,repR:10,rest:75,u:1,p:1,tk:'curlpup',blk:'A',role:2},
-      {id:'s3_mol',n:'Mollets unilatéraux debout sur une marche',mg:'mol',bar:'A',sets:2,repL:15,repR:12,rest:0,u:1,p:1,tk:'mol',blk:'B',role:1},
-      {id:'s3_poignetinv',n:'Curl poignet inversé unilatéral (paume vers le bas)',mg:'avb',bar:'B',sets:2,repL:15,repR:12,rest:60,u:1,p:1,tk:'poignetinv',blk:'B',role:2}]}
-  ]}];
+ { id:'s1', n:'Séance 1', sub:'Push + Triceps + Quadriceps', col:1, expN:2,
+   desc:'Épaules, pectoraux, triceps, abdominaux et quadriceps (bas du corps en fin de séance)',
+   cfgs:[
+     { id:'s1c1', A:4, B:6, ex:[
+       {id:'s1_mil',n:'Développé militaire unilatéral assis',mg:'epau',bar:'B',sets:3,repL:12,repR:10,rest:90,u:1,p:1,tk:'mil'},
+       {id:'s1_elev',n:'Élévations latérales unilatérales',mg:'epau',bar:'A',sets:3,repL:12,repR:10,rest:60,u:1,p:1,tk:'elev'}]},
+     { id:'s1c2', A:8, B:8, ex:[
+       {id:'s1_incl',n:'Développé incliné 30°',mg:'pect',bar:'AB',sets:3,rMin:8,rMax:12,rest:90}]},
+     { id:'s1c3', A:6, B:6, ex:[
+       {id:'s1_pressuni',n:'Développé au sol unilatéral',mg:'pect',bar:'A',sets:2,repL:12,repR:10,rest:75,u:1,p:1,tk:'pressuni'},
+       {id:'s1_ext',n:'Extension triceps unilatérale au-dessus de la tête',mg:'tri',bar:'B',sets:3,repL:10,repR:10,rest:60,u:1},
+       {id:'s1_crunch',n:'Crunch lesté',mg:'abs',bar:'B',sets:2,rMin:12,rMax:15,rest:60,pg:'pause'},
+       {id:'s1_split',n:'Split squat',mg:'quad',bar:'AB',sets:2,repL:12,repR:10,rest:90,u:1,p:1,tk:'split'}]}
+   ]},
+ { id:'s2', n:'Séance 2', sub:'Pull + Épaules postérieures + Ischio-jambiers', col:2, expN:2,
+   desc:'Dos, biceps, deltoïdes, avant-bras et ischio-jambiers (bas du corps en fin de séance)',
+   cfgs:[
+     { id:'s2c1', A:12, B:6, ex:[
+       {id:'s2_row',n:'Rowing haltère unilatéral',mg:'dos',bar:'A',sets:4,repL:12,repR:10,rest:90,u:1,p:1,tk:'row'},
+       {id:'s2_curlinc',n:'Curl incliné unilatéral',mg:'bic',bar:'B',sets:3,repL:12,repR:10,rest:60,u:1,p:1,tk:'curlinc'}]},
+     { id:'s2c3', A:4, B:4, ex:[
+       {id:'s2_elev',n:'Élévations latérales unilatérales',mg:'epau',bar:'A',sets:3,repL:12,repR:10,rest:60,u:1,p:1,tk:'elev'},
+       {id:'s2_oiseau',n:'Oiseau buste penché',mg:'dpost',bar:'AB',sets:3,rMin:12,rMax:15,rest:0,blk:'B',role:1},
+       {id:'s2_poignet',n:'Curl poignet unilatéral (paume vers le haut)',mg:'avb',bar:'A',sets:2,repL:15,repR:12,rest:60,u:1,p:1,tk:'poignet',blk:'B',role:2}]},
+     { id:'s2c2', A:10, B:10, ex:[
+       {id:'s2_rdl',n:'Romanian Deadlift',mg:'isch',bar:'AB',sets:2,rMin:12,rMax:15,rest:90},
+       {id:'s2_hamwalk',n:'Marche des talons en pont fessier (hamstring walkout)',mg:'isch',bar:'',sets:2,rMin:6,rMax:10,rest:90,bw:1}]}
+   ]},
+ { id:'s3', n:'Séance 3', sub:'Dos + Push + Bras + Jambes', col:3, expN:2,
+   desc:'Dos, pectoraux, bras, mollets et quadriceps (bas du corps en fin de séance)',
+   cfgs:[
+     { id:'s3c2', A:10, B:10, ex:[
+       {id:'s3_rowbanc',n:'Rowing buste penché avec appui sur banc',mg:'dos',bar:'AB',sets:3,rMin:10,rMax:12,rest:90},
+       {id:'s3_couche',n:'Développé couché haltères',mg:'pect',bar:'AB',sets:3,rMin:12,rMax:20,rest:90,rot:'couche'},
+       {id:'s3_pompes',n:'Pompes',mg:'pect',bar:'',sets:3,rMin:8,rMax:15,rest:90,bw:1,rot:'pompes',pg:'pomp'}]},
+     { id:'s3c3', A:7, B:4, ex:[
+       {id:'s3_ext',n:'Extension triceps unilatérale au-dessus de la tête',mg:'tri',bar:'B',sets:3,repL:12,repR:10,rest:0,u:1,p:1,tk:'ext',blk:'A',role:1},
+       {id:'s3_curlpup',n:'Curl pupitre unilatéral (dossier du banc)',mg:'bic',bar:'A',sets:2,repL:12,repR:10,rest:75,u:1,p:1,tk:'curlpup',blk:'A',role:2},
+       {id:'s3_poignetinv',n:'Curl poignet inversé unilatéral (paume vers le bas)',mg:'avb',bar:'B',sets:2,repL:15,repR:12,rest:60,u:1,p:1,tk:'poignetinv'},
+       {id:'s3_mol',n:'Mollets unilatéraux debout sur une marche',mg:'mol',bar:'A',sets:2,repL:15,repR:15,rest:60,u:1}]},
+     { id:'s3c1', A:4, B:4, ex:[
+       {id:'s3_bss',n:'Bulgarian Split Squat',mg:'quad',bar:'AB',sets:2,repL:10,repR:8,rest:90,u:1,p:1,tk:'bss'}]}
+   ]}
+];
+
+/* Exercice retiré du plan actif : gardé pour afficher l'historique v6 sans le remapper. */
+const V6_LEGACY = {
+  s1_ecarte:{n:'Écarté couché à plat (programme v6)',mg:'pect',u:0,bw:0,bar:'AB'},
+  s1_mol:{n:'Mollets unilatéraux debout sur une marche (programme v6/v7)',mg:'mol',u:1,bw:0,bar:'A'},
+  s2_legcurl:{n:'Leg curl glissé sur serviette (programme v6)',mg:'isch',u:0,bw:1,bar:''}
+};
 
 /* ---------- Anciens programmes : noms et groupes, pour relire l'historique ----------
    Les identifiants e101… ont changé de sens d'une version à l'autre : chaque séance
@@ -577,11 +645,12 @@ PROG.forEach(s=>s.cfgs.forEach((c,i)=>{
   c.ex.forEach((e,k)=>{e.cid=c.id; e.sid=s.id; EXI[e.id]=e;});
 }));
 /* noms courts (lignes de série dans les blocs, rappels) */
-const SN={s1_elev:'Élévations latérales',s1_mil:'Militaire unilatéral',s1_incl:'Développé incliné',s1_split:'Split squat',
-  s1_ecarte:'Écarté',s1_mol:'Mollets',s1_crunch:'Crunch',s2_row:'Rowing unilatéral',s2_curlinc:'Curl incliné',
-  s2_rdl:'Romanian Deadlift',s2_elev:'Élévations latérales',s2_legcurl:'Leg curl',s2_oiseau:'Oiseau',s2_poignet:'Curl poignet',
-  s3_bss:'Bulgarian',s3_rowbanc:'Rowing appui banc',s3_couche:'Développé couché',s3_ext:'Extension triceps',
-  s3_curlpup:'Curl pupitre',s3_mol:'Mollets',s3_poignetinv:'Curl poignet inversé',s3_pompes:'Pompes'};
+const SN={s1_mil:'Militaire unilatéral',s1_elev:'Élévations latérales',s1_incl:'Développé incliné',
+  s1_split:'Split squat',s1_pressuni:'Développé au sol unilatéral',s1_ext:'Extension triceps',s1_crunch:'Crunch',
+  s2_row:'Rowing unilatéral',s2_curlinc:'Curl incliné',s2_rdl:'Romanian Deadlift',s2_hamwalk:'Marche des talons',
+  s2_elev:'Élévations latérales',s2_oiseau:'Oiseau',s2_poignet:'Curl poignet',
+  s3_bss:'Bulgarian',s3_rowbanc:'Rowing appui banc',s3_couche:'Développé couché',s3_pompes:'Pompes',
+  s3_ext:'Extension triceps',s3_curlpup:'Curl pupitre',s3_mol:'Mollets',s3_poignetinv:'Curl poignet inversé'};
 /* niveaux des pompes */
 const PLV=['mains sur les haltères','mains sur les haltères, pause 1 s en bas','pieds sur le banc','pieds sur le banc, pause 1 s en bas'];
 Object.keys(SN).forEach(k=>{if(EXI[k])EXI[k].sn=SN[k];});
@@ -599,12 +668,12 @@ const DEF_PLATES=[{w:2,n:4},{w:1,n:8}];     // ton kit : 4 × 2 kg + 8 × 1 kg =
 const DEF_BAR=2;
 let MEM=null, PERSIST=true, NEED_SAVE=false;
 
-function blank(){return{workouts:[],ld:{},setsOv:{},alt:{},lvl:{},testEvery:14,vol:100,
+function blank(){return{workouts:[],ld:{},setsOv:{},alt:{},lvl:{},asymLock:{},testLoads:{},testEvery:14,vol:100,
   plates:DEF_PLATES.map(p=>({...p})),bar:DEF_BAR,draft:null,created:Date.now(),mig6:1};}
 
 const V3_DAY='2026-09-11', V4_DAY='2026-09-12';   // dates de mise en service des programmes v3 et v4
 function dayStr(ts){const d=new Date(ts);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
-const isV6 = k => !!EXI[k];
+const isV6 = k => !!EXI[k] || !!V6_LEGACY[k];
 /* version de programme d'une séance enregistrée */
 function detectVer(w){
   const keys=Object.keys((w&&w.log)||{});
@@ -636,7 +705,7 @@ function migrate(d){
   if(!d||typeof d!=='object')d=blank();
   if(!Array.isArray(d.workouts))d.workouts=[];
   d.workouts=d.workouts.filter(w=>w&&typeof w==='object'&&w.log&&typeof w.log==='object');
-  ['ld','setsOv','alt','lvl'].forEach(k=>{if(!d[k]||typeof d[k]!=='object')d[k]={};});
+  ['ld','setsOv','alt','lvl','asymLock','testLoads'].forEach(k=>{if(!d[k]||typeof d[k]!=='object')d[k]={};});
   if(d.testEvery==null)d.testEvery=14;
   if(d.vol==null)d.vol=100;
   if(Array.isArray(d.plates))d.plates=d.plates.filter(p=>p&&typeof p==='object'&&+p.w>0);
@@ -655,10 +724,17 @@ function migrate(d){
     }
     d.mig6=1;
   }
-  d.workouts.forEach(w=>{if(!w.pv||!(w.pv in OLD||w.pv==='v6'))w.pv=detectVer(w);});
+  d.workouts.forEach(w=>{if(!w.pv||!(w.pv in OLD||w.pv==='v6'||w.pv==='v7'))w.pv=detectVer(w);});
   if(d.draft){
-    const s=PROG.find(x=>x.id===d.draft.sid);
-    if(!s||!d.draft.log||typeof d.draft.log!=='object'||!Object.keys(d.draft.log).every(isV6))d.draft=null;
+    const dr=d.draft, keys=dr.log&&typeof dr.log==='object'?Object.keys(dr.log):[];
+    const compatible=PROG.some(x=>x.id===dr.sid)&&keys.every(k=>!!EXI[k]);
+    if(!compatible){
+      const n=woSets(dr);
+      if(n>0)d.workouts.push({sid:dr.sid,start:dr.start||Date.now(),end:(dr.start||Date.now())+n*150000,
+        log:dr.log||{},note:'Séance interrompue archivée lors du passage au programme v7',
+        exp:dr.exp||0,part:1,v:'2.5',pv:'v6',act:dr.active||0,est:0});
+      d.draft=null;
+    }
   }
   return d;
 }
@@ -775,14 +851,19 @@ function woMinutes(w){return Math.round((w.act!=null?w.act:(w.end-w.start))/6000
 function effSets(e){const v=(DB.setsOv||{})[e.id];return v>0?v:e.sets;}
 /* alt : variante leg curl à une jambe ; lvl : niveau des pompes (1 à 4) */
 function lvlOf(id,lv){const v=(lv||DB.lvl||{})[id];return v>=1&&v<=PLV.length?v:1;}
-function effEx(e,alt,lv){const x={...e,sets:effSets(e)};if(e.pg==='leg'&&(alt||DB.alt||{})[e.id])x.alt=1;
-  if(e.pg==='pomp')x.lvl=lvlOf(e.id,lv);return x;}
+function effEx(e,alt,lv){
+  const x={...e,sets:effSets(e)};
+  if(e.pg==='leg'&&(alt||DB.alt||{})[e.id])x.alt=1;
+  if(e.pg==='pomp')x.lvl=lvlOf(e.id,lv);
+  /* applique dynamiquement N2/N1/N0 sans jamais modifier PROG */
+  return typeof applyAsymState==='function'?applyAsymState(x):x;
+}
 const curEx = id=>EXI[id]?effEx(EXI[id]):null;
 /* alternance (développé couché / pompes) : l'exercice qui n'a pas été fait à la dernière séance */
 function nextRot(sid){
   const ids=PROG.find(s=>s.id===sid).cfgs.flatMap(c=>c.ex).filter(e=>e.rot);
   if(!ids.length)return null;
-  const ws=doneWo().filter(w=>w.pv==='v6'&&w.sid===sid).sort((a,b)=>b.start-a.start);
+  const ws=doneWo().filter(w=>(w.pv==='v6'||w.pv==='v7')&&w.sid===sid).sort((a,b)=>b.start-a.start);
   for(const w of ws){
     const hit=ids.find(e=>((w.log||{})[e.id]||[]).some(x=>x&&x.d));
     if(hit){const i=ids.indexOf(hit);return ids[(i+1)%ids.length].rot;}
@@ -791,7 +872,10 @@ function nextRot(sid){
 }
 const flatEx = (s,alt,rot,lv) => {const r=rot||nextRot(s.id);
   return s.cfgs.flatMap(c=>c.ex.filter(e=>!e.rot||e.rot===r).map(e=>({...effEx(e,alt,lv),_cfg:c})));};
-function sessionEx(s,express,alt,rot,lv){const all=flatEx(s,alt,rot,lv);return express?all.slice(0,s.expN):all;}
+function sessionEx(s,express,alt,rot,lv,swapMil){
+  const all=flatEx(s,alt,rot,lv); // ordre du catalogue v7, sans permutation dynamique
+  return express?all.slice(0,s.expN):all;
+}
 const isU = e => !!(e.u||e.alt);                     // saisie gauche / droite
 function exName(e){return e.alt?e.n+' — une jambe':e.pg==='pomp'?`${e.n} — niveau ${e.lvl||1} : ${PLV[(e.lvl||1)-1]}`:e.n;}
 /* l'autre exercice de l'alternance */
@@ -802,6 +886,7 @@ function exW(w,id){
     if(w&&w.alt&&w.alt[id])x={...x,alt:1};
     if(x.pg==='pomp')x={...x,lvl:lvlOf(id,(w&&w.lvl)||{})};
     return x;}
+  if(w&&(w.pv==='v6'||w.pv==='v7')&&V6_LEGACY[id])return V6_LEGACY[id];
   const v=w&&w.pv&&OLD[w.pv];return v?(v.ex[id]||null):null;
 }
 function sessName(w){
@@ -989,7 +1074,7 @@ function rawMinutes(list,sep){
 }
 /* calibrage : médiane (durée active réelle / durée estimée) sur tes 6 dernières séances v6 */
 function calInfo(){
-  const q=doneWo().filter(w=>w.pv==='v6'&&w.est>=8&&w.act>=8*60000).sort((a,b)=>b.start-a.start).slice(0,6);
+  const q=doneWo().filter(w=>(w.pv==='v6'||w.pv==='v7')&&w.est>=8&&w.act>=8*60000).sort((a,b)=>b.start-a.start).slice(0,6);
   if(q.length<2)return {f:1,n:q.length,ok:false};
   const r=q.map(w=>w.act/60000/w.est).sort((a,b)=>a-b),h=r.length/2;
   const med=r.length%2?r[Math.floor(h)]:(r[h-1]+r[h])/2;
@@ -1006,14 +1091,15 @@ function histEntries(id){
   const out=[];
   doneWo().forEach(w=>{
     const lg=w.log||{};
-    if(w.pv==='v6'){if(lg[id])out.push({w,arr:lg[id],old:0,e:exW(w,id)});}
-    else Object.keys(lg).forEach(k=>{const e=exW(w,k);if(e&&e.to===id)out.push({w,arr:lg[k],old:1,e});});
+    if(w.pv==='v6'||w.pv==='v7'){
+      if(lg[id]){const e=exW(w,id);if(e)out.push({w,arr:lg[id],old:w.pv==='v6'?1:0,e});}
+    }else Object.keys(lg).forEach(k=>{const e=exW(w,k);if(e&&e.to===id)out.push({w,arr:lg[k],old:1,e});});
   });
   return out.sort((a,b)=>a.w.start-b.w.start);
 }
 /* dernière perf (même programme) ; same = même charge et même variante qu'aujourd'hui */
 function lastSame(e){
-  const ws=doneWo().filter(w=>w.pv==='v6'&&(w.log||{})[e.id]).sort((a,b)=>b.start-a.start);
+  const ws=doneWo().filter(w=>(w.pv==='v6'||w.pv==='v7')&&(w.log||{})[e.id]).sort((a,b)=>b.start-a.start);
   for(const w of ws){
     const arr=normalSets(w.log[e.id]);if(!arr.length)continue;
     const alt=!!(w.alt||{})[e.id], lv=e.pg==='pomp'?lvlOf(e.id,w.lvl||{}):0;
@@ -1110,58 +1196,134 @@ function applySuggestion(a){
 }
 
 /* ==========================================================================
-   TEST D'ASYMÉTRIE
-   1re série de chaque exercice prioritaire, à intervalle régulier :
-   même charge des deux côtés, maximum de répétitions propres, gauche d'abord.
+   TEST D'ASYMÉTRIE & CADRAN DYNAMIQUE — protocole v7
+   Δ = répétitions droite − gauche. Les tests v7 seuls pilotent les niveaux.
+   Tests sous-maximaux, charge de référence fixe et alternance du côté de départ.
    ========================================================================== */
+const ASYM_PROTO=3;
 function testEvery(){return DB.testEvery==null?14:DB.testEvery;}
 function gapOf(s){
   const vL=(s.rL||0)*(s.wL||1), vR=(s.rR||0)*(s.wR||1);
   if(!vL||!vR)return null;
   return Math.round((vR-vL)/((vL+vR)/2)*100);
 }
+function deltaOf(s){return s&&s.rL>0&&s.rR>0?s.rR-s.rL:null;}
+function sameTestLoad(s){return Math.abs((s.wL||0)-(s.wR||0))<0.01;}
+function testReferenceLoad(tk){
+  if(DB.testLoads&&DB.testLoads[tk]!=null)return +DB.testLoads[tk];
+  for(const w of doneWo().filter(x=>x.pv==='v7').sort((a,b)=>a.start-b.start)){
+    for(const [id,arr] of Object.entries(w.log||{})){
+      const e=exW(w,id);if(!e||e.tk!==tk)continue;
+      const hit=(arr||[]).find(x=>x&&x.d&&x.t&&x.proto>=ASYM_PROTO&&x.wL>0&&sameTestLoad(x));
+      if(hit)return +hit.wL;
+    }
+  }
+  return null;
+}
 function testsOf(tk){
-  const out=[];
+  const out=[],ref=testReferenceLoad(tk);
   doneWo().slice().sort((a,b)=>a.start-b.start).forEach(w=>{
     Object.entries(w.log||{}).forEach(([id,arr])=>{
       const e=exW(w,id);if(!e||e.tk!==tk)return;
-      (arr||[]).forEach(s=>{if(s&&s.d&&s.t){const g=gapOf(s);
-        if(g!=null)out.push({ts:w.start,rL:s.rL,rR:s.rR,wL:s.wL,wR:s.wR,gap:g,id,old:w.pv!=='v6'});}});
+      (arr||[]).forEach(s=>{
+        if(!(s&&s.d&&s.t))return;
+        const g=gapOf(s),d=deltaOf(s);if(g==null||d==null)return;
+        const proto=s.proto||1,qual=s.q||null;
+        const current=w.pv==='v7'&&proto>=ASYM_PROTO;
+        const loadOK=e.bw||!current||ref==null||Math.abs((s.wL||0)-ref)<0.01;
+        const valid=current&&qual!=='invalid'&&sameTestLoad(s)&&loadOK;
+        out.push({ts:w.start,rL:s.rL,rR:s.rR,wL:s.wL,wR:s.wR,gap:g,delta:d,id,
+          old:!current,proto,ord:s.ord||null,q:qual,valid,pv:w.pv});
+      });
     });
   });
   return out;
 }
-function lastTestTs(tk){const t=testsOf(tk);return t.length?t[t.length-1].ts:0;}
-function testDue(tk){
-  const n=testEvery();if(!n)return false;
-  const t=lastTestTs(tk);
-  return !t||Date.now()-t>=(n-0.5)*86400e3;
+function currentTests(tk){return testsOf(tk).filter(t=>!t.old&&t.valid);}
+function nextTestOrder(tk){
+  const p=testsOf(tk).filter(t=>!t.old&&t.proto>=ASYM_PROTO&&t.ord);
+  return !p.length?'L':(p[p.length-1].ord==='L'?'R':'L');
 }
-function daysUntilTest(tk){
-  const n=testEvery();if(!n)return null;
-  const t=lastTestTs(tk);if(!t)return 0;
-  return Math.max(0,Math.ceil((t+(n-0.5)*86400e3-Date.now())/86400e3));
+function rawAsymInfo(tk){
+  const a=currentTests(tk);
+  if(a.length<2)return {lvl:'N2',status:'watch',apply:false,nValid:a.length,last:a,
+    reason:a.length?'Un test v7 valide : attendre un second test standardisé.':'Aucun test v7 valide : prescription N2 de départ conservée.'};
+  let lvl='N2',status='watch',apply=false,enteredN1=-1,reason='Deux tests standardisés sont requis pour confirmer une évolution.';
+  for(let i=0;i<a.length;i++){
+    const t=a[i],p=i>0?a[i-1]:null;
+    const rightPair=!!(p&&p.delta>=2&&t.delta>=2);
+    const leftPair=!!(p&&p.delta<=-2&&t.delta<=-2);
+    const closePair=!!(p&&Math.abs(p.delta)<=1&&Math.abs(t.delta)<=1);
+    if(lvl==='N2'){
+      if(rightPair){status='deficit';apply=true;reason='Deux tests consécutifs avec Δ ≥ +2 : priorité gauche N2 maintenue.';}
+      else if(leftPair){lvl='N1';status='inversion';apply=true;enteredN1=i;reason='Deux tests consécutifs avec Δ ≤ −2 : alerte d’inversion; supprimer la priorité supplémentaire gauche et consolider.';}
+      else if(closePair){lvl='N1';status='consolidation';apply=true;enteredN1=i;reason='Deux tests consécutifs avec |Δ| ≤ 1 : passage en N1, répétitions égales et tempo contrôlé.';}
+    }else if(lvl==='N1'){
+      if(rightPair){lvl='N2';status='deficit';apply=true;enteredN1=-1;reason='Deux tests consécutifs avec Δ ≥ +2 : retour à la priorité gauche N2.';}
+      else if(leftPair){status='inversion';apply=true;enteredN1=i;reason='La gauche reste devant : aucune surcharge gauche; rester en N1 et surveiller.';}
+      else if(i>enteredN1&&Math.abs(t.delta)<=1&&t.q==='ok'){
+        lvl='N0';status='balanced';apply=true;reason='Test supplémentaire propre en N1 : passage en N0 Entretien.';
+      }else{status='consolidation';apply=true;reason=t.q==='no'?'Répétitions proches, mais stabilité à consolider : rester en N1.':'N1 Consolidation : attendre un test propre supplémentaire à parité.';}
+    }else if(lvl==='N0'){
+      if(rightPair){lvl='N2';status='deficit';apply=true;reason='Deux tests consécutifs avec Δ ≥ +2 en N0 : retour en N2.';}
+      else if(leftPair){lvl='N1';status='inversion';apply=true;enteredN1=i;reason='Deux tests consécutifs avec Δ ≤ −2 en N0 : alerte d’inversion; retour en N1 sans priorité gauche.';}
+      else if(Math.abs(t.delta)>=2){status='watch';apply=true;reason='Écart isolé ≥ 2 en N0 : contrôle rapproché dans 14 jours; attendre confirmation.';}
+      else{status='balanced';apply=true;reason='N0 Entretien : répétitions égales et départ gauche; contrôle périodique.';}
+    }
+  }
+  return {lvl,status,apply,nValid:a.length,last:a.slice(-3),reason};
 }
-/* écart global = moyenne du dernier test de chaque famille (tests de moins de 90 jours) */
+function asymInfo(tk){
+  const lock=(DB.asymLock||{})[tk]||null,info=rawAsymInfo(tk);
+  if(lock==='N1'||lock==='N2')return {...info,lvl:lock,status:'locked',apply:true,locked:true,lock,
+    reason:`Verrou manuel actif (${lock}) — retour en mode Auto possible à tout moment.`};
+  return {...info,locked:false,lock:null};
+}
+const ASYM_META={N2:{lab:'N2 · Rattrapage',cls:'n2'},N1:{lab:'N1 · Consolidation',cls:'n1'},N0:{lab:'N0 · Entretien',cls:'n0'},WT:{lab:'Observation',cls:'wt'}};
+function asymBadge(info){
+  const m=(info.status==='watch'&&!info.locked)?ASYM_META.WT:ASYM_META[info.lvl];
+  return `<span class="abdg ${m.cls}">${m.lab}${info.locked?' 🔒':''}</span>`;
+}
+function asymTestDays(tk){
+  const n=testEvery();if(!n)return 0;
+  const info=asymInfo(tk);if(info.lvl!=='N0')return n;
+  const a=currentTests(tk),last=a[a.length-1];
+  return last&&Math.abs(last.delta)>=2?n:Math.max(n,30);
+}
+function lastTestTs(tk){const a=currentTests(tk);return a.length?a[a.length-1].ts:0;}
+function testDue(tk){const n=asymTestDays(tk);if(!n)return false;const t=lastTestTs(tk);return !t||Date.now()-t>=(n-0.5)*86400e3;}
+function daysUntilTest(tk){const n=asymTestDays(tk);if(!n)return null;const t=lastTestTs(tk);if(!t)return 0;return Math.max(0,Math.ceil((t+(n-0.5)*86400e3-Date.now())/86400e3));}
+function applyAsymState(e){
+  if(!e||!e.tk)return e;
+  const info=asymInfo(e.tk),x={...e,asym:info};
+  if(!info.apply||info.lvl==='N2')return x;
+  if(x.u&&x.repL&&x.repR){const target=Math.min(x.repL,x.repR);x.repL=target;x.repR=target;}
+  x.p=0;x.e=0;x.xl=0;
+  x.asymCue=info.lvl==='N1'
+    ?'N1 Consolidation : mêmes répétitions; tempo contrôlé identique des deux côtés, avec descente 3 s et pause 1 s si la technique reste stable.'
+    :'N0 Entretien : mêmes répétitions, départ gauche, tempo identique et contrôle selon le calendrier.';
+  return x;
+}
 function globalAsym(){
-  const g=[];
-  Object.keys(TK).forEach(k=>{const t=testsOf(k);
-    if(t.length&&Date.now()-t[t.length-1].ts<90*86400e3)g.push(t[t.length-1].gap);});
-  if(!g.length)return null;
-  return {g:Math.round(g.reduce((a,b)=>a+b,0)/g.length),n:g.length};
+  const ds=[],gs=[],counts={N2:0,N1:0,N0:0,WT:0};
+  Object.keys(TK).forEach(k=>{
+    const info=asymInfo(k);if(info.status==='watch'&&!info.locked)counts.WT++;else counts[info.lvl]=(counts[info.lvl]||0)+1;
+    const a=currentTests(k);if(a.length&&Date.now()-a[a.length-1].ts<90*86400e3){ds.push(a[a.length-1].delta);gs.push(a[a.length-1].gap);}
+  });
+  if(!ds.length)return {n:0,absDelta:null,absPct:null,signed:null,counts};
+  return {n:ds.length,absDelta:Math.round(ds.reduce((a,b)=>a+Math.abs(b),0)/ds.length*10)/10,
+    absPct:Math.round(gs.reduce((a,b)=>a+Math.abs(b),0)/gs.length),
+    signed:Math.round(gs.reduce((a,b)=>a+b,0)/gs.length),counts};
 }
-function asymAdvice(g){
-  if(g==null)return null;
-  if(Math.abs(g)<5)return {c:'#27C776',t:'Écart sous 5 % : objectif atteint. Réduis progressivement le surplus gauche '+
-    '(11 G / 10 D, puis 10 G / 10 D) pour revenir à un volume égal.'};
-  if(g>15)return {c:'#E94560',t:'Écart important. Garde la priorité gauche et la règle 12 G / 10 D. '+
-    'La correction demande généralement 8 à 12 semaines.'};
-  if(g>0)return {c:'#F5A623',t:'Bonne trajectoire. Continue le protocole actuel sans augmenter le surplus gauche.'};
-  return {c:'#3D7EFF',t:'Le côté gauche dépasse désormais le droit. Reviens à des répétitions égales des deux côtés '+
-    'pour ne pas créer l\'écart inverse.'};
+function asymAdvice(G){
+  if(!G||!G.n)return null;
+  if(G.absDelta<=1)return {c:'#27C776',t:'Écart moyen proche de la parité : poursuivre le suivi de la qualité et de la régularité.'};
+  if(G.absDelta>=2.5)return {c:'#E94560',t:'Des écarts restent présents : suivre chaque famille indépendamment, sans ajouter de séries hors programme.'};
+  return {c:'#F5A623',t:'Trajectoire à confirmer : les familles peuvent se trouver à des niveaux différents.'};
 }
 
 /* ==========================================================================
+   RECORDS · VOLUME/* ==========================================================================
    RECORDS · VOLUME
    ========================================================================== */
 function prFor(id){
@@ -1229,7 +1391,7 @@ function streakWeeks(){
 }
 function dueTestsIn(s){
   const seen=new Set();
-  return flatEx(s).filter(e=>e.tk&&e.p&&testDue(e.tk)&&!seen.has(e.tk)&&seen.add(e.tk));
+  return flatEx(s).filter(e=>e.tk&&testDue(e.tk)&&!seen.has(e.tk)&&seen.add(e.tk));
 }
 
 function renderHome(){
@@ -1243,7 +1405,7 @@ function renderHome(){
   const tot=done.reduce((a,w)=>a+woVol(w),0);
   $('#kVol').textContent=tot>9999?(tot/1000).toFixed(1)+'k':tot;
   const as=globalAsym();
-  $('#kAsym').textContent=as==null?'—':(as.g>0?'+':'')+as.g+'%';
+  $('#kAsym').textContent=(!as||as.absDelta==null)?'—':String(as.absDelta).replace('.',',')+' rép';
   $('#streakN').textContent=streakWeeks();
 
   let top='';
@@ -1376,7 +1538,7 @@ function renderHist(){
       return `<div class="hrow" data-w="${w.start}">
         <div class="d"><div class="dd">${d.getDate()}</div><div class="mm">${MOIS[d.getMonth()]}</div></div>
         <div class="i"><div class="a">${esc(sessName(w))}${w.exp?' ⚡':''}</div>
-          <div class="b">${woSets(w)} séries · ${woVol(w)} kg · ${woMinutes(w)} min${nt?` · ${nt} test${nt>1?'s':''}`:''}${w.pv!=='v6'?' · <span class="oldtag">'+OLD[w.pv].lab+'</span>':''}</div></div>
+          <div class="b">${woSets(w)} séries · ${woVol(w)} kg · ${woMinutes(w)} min${nt?` · ${nt} test${nt>1?'s':''}`:''}${!['v6','v7'].includes(w.pv)?' · <span class="oldtag">'+((OLD[w.pv]||{}).lab||'ancien programme')+'</span>':''}</div></div>
         <div style="color:var(--tx3);font-size:19px">›</div></div>`;
     }).join('');
   }
@@ -1397,18 +1559,18 @@ function setText(e,x){
 function detail(start){
   const w=DB.workouts.find(x=>x.start===start);if(!w)return;
   let h=`<h2>${esc(sessName(w))}${w.exp?' ⚡':''}</h2>
-    <div class="sh-sub">${fmtFull(w.start)} · ${woMinutes(w)} min · ${woVol(w)} kg de tonnage${w.pv!=='v6'?' · '+OLD[w.pv].lab:''}</div>`;
+    <div class="sh-sub">${fmtFull(w.start)} · ${woMinutes(w)} min · ${woVol(w)} kg de tonnage${!['v6','v7'].includes(w.pv)?' · '+((OLD[w.pv]||{}).lab||'ancien programme'):''}</div>`;
   Object.entries(w.log||{}).forEach(([eid,arr])=>{
     const e=exW(w,eid);if(!e)return;
     const dn=(arr||[]).filter(x=>x&&x.d);if(!dn.length)return;
     h+=`<div style="margin-top:13px;font-weight:700;font-size:14px">${e.p?'<span style="color:var(--acc2)">◄ </span>':''}${esc(exName(e))}</div>`;
     let k=0;
     dn.forEach(x=>{
-      const g=x.t?gapOf(x):null;if(!x.t&&!x.lo&&!x.x)k++;
+      const g=x.t?gapOf(x):null, dl=x.t?deltaOf(x):null;if(!x.t&&!x.lo&&!x.x)k++;
       const lab=x.t?'<b style="color:var(--teal)">Test</b>':x.x?'<b style="color:var(--gold)">Série en plus</b>'+(x.lo?' · gauche':'')
         :x.lo?'<b style="color:var(--acc2)">Gauche seule</b>':'Série '+k;
       h+=`<div class="exline"><div style="color:var(--tx2);font-size:12.5px">${lab}</div>
-        <div class="r">${setText(e,x)}${g!=null?` · écart ${g>0?'+':''}${g}%`:''}</div></div>`;
+        <div class="r">${setText(e,x)}${dl!=null?` · Δ ${dl>0?'+':''}${dl} rép (${g>0?'+':''}${g}%)`:''}${x.ord?` · ${x.ord==='L'?'G→D':'D→G'}`:''}${x.q==='ok'?' · OK':x.q==='no'?' · G instable':x.q==='invalid'?' · invalide':''}</div></div>`;
     });
   });
   if(w.note)h+=`<div class="card" style="margin-top:14px"><div class="card-t">Note</div>${esc(w.note)}</div>`;
@@ -1424,11 +1586,11 @@ function delWo(st){
 /* ==========================================================================
    GRAPHIQUE SVG
    ========================================================================== */
-function lineChart(series){
+function lineChart(series,band){
   const W=320,H=150,pl=30,pr=8,pt=12,pb=20;
   const all=series.flatMap(s=>s.pts);
   if(!all.length)return '<div style="color:var(--tx3);font-size:12.5px;padding:16px 0">Pas encore de données.</div>';
-  let mn=Math.min(...all.map(p=>p.y)),mx=Math.max(...all.map(p=>p.y));
+  let mn=Math.min(...all.map(p=>p.y),band?band.min:Infinity),mx=Math.max(...all.map(p=>p.y),band?band.max:-Infinity);
   if(mn===mx){mn=mn-1;mx=mx+1;}
   const p2=(mx-mn)*.12;mn-=p2;mx+=p2;
   const n=Math.max(...series.map(s=>s.pts.length));
@@ -1440,6 +1602,7 @@ function lineChart(series){
     g+=`<line x1="${pl}" y1="${y}" x2="${W-pr}" y2="${y}" stroke="#FFFFFF0C"/>
         <text x="${pl-5}" y="${y+3}" text-anchor="end">${mx-mn<4?(Math.round(v*10)/10):Math.round(v)}</text>`;
   }
+  if(band){const y1=Y(band.max),y2=Y(band.min);g+=`<rect x="${pl}" y="${y1}" width="${W-pl-pr}" height="${Math.max(1,y2-y1)}" fill="${band.c||'#27C776'}20" rx="2"/>`;}
   if(mn<0&&mx>0){const y=Y(0);g+=`<line x1="${pl}" y1="${y}" x2="${W-pr}" y2="${y}" stroke="#FFFFFF35" stroke-dasharray="3 3"/>`;}
   series.forEach(s=>{
     if(!s.pts.length)return;
@@ -1530,7 +1693,7 @@ function drawProg(eid){
       (t.length?lineChart([{c:'#E94560',pts:t.map(x=>({y:x.rL,l:fmtDate(x.ts)}))},
                            {c:'#3D7EFF',pts:t.map(x=>({y:x.rR,l:fmtDate(x.ts)}))}])+
         `<div class="lg"><span><i style="background:#E94560"></i>Gauche</span>
-         <span><i style="background:#3D7EFF"></i>Droite</span><span>répétitions max à charge égale</span></div>`
+         <span><i style="background:#3D7EFF"></i>Droite</span><span>répétitions propres (2–3 en réserve) à charge égale</span></div>`
        :`<div style="font-size:12.5px;color:var(--tx3)">Aucun test encore. Le premier se fera automatiquement sur la 1re série.</div>`)+
       `</div>`;
   }
@@ -1550,49 +1713,68 @@ function drawProg(eid){
 function renderAsym(){
   const G=globalAsym();
   let b='';
-  const g=G?G.g:null;
-  const col=g==null?'var(--tx3)':Math.abs(g)<5?'var(--green)':Math.abs(g)<15?'var(--gold)':'var(--acc)';
-  b+=`<div class="card"><div class="card-t">Écart global gauche / droite</div>
-    <div style="display:flex;align-items:baseline;gap:9px">
-      <div style="font-size:36px;font-weight:800;letter-spacing:-1.5px;color:${col}">${g==null?'—':(g>0?'+':'')+g+'%'}</div>
-      <div style="font-size:12.5px;color:var(--tx2);flex:1">${g==null?'Aucune série test enregistrée pour l\'instant.'
-        :g>0?`La droite reste plus forte. Moyenne de ${G.n} exercice${G.n>1?'s':''} testé${G.n>1?'s':''}.`
-        :`Le gauche a rattrapé ou dépassé la droite. Moyenne de ${G.n} exercice${G.n>1?'s':''}.`}</div></div>`;
-  const ad=asymAdvice(g);
-  if(ad)b+=`<div style="margin-top:13px;padding:11px 12px;background:${ad.c}18;border-radius:11px;
-    border-left:3px solid ${ad.c};font-size:12.5px;line-height:1.6">${ad.t}</div>`;
+  const adVal=G.absDelta;
+  const col=adVal==null?'var(--tx3)':adVal<=1?'var(--green)':adVal<2.5?'var(--gold)':'var(--acc)';
+  b+=`<div class="card"><div class="card-t">Écart absolu moyen (informatif)</div>
+    <div style="display:flex;align-items:baseline;gap:10px">
+      <div style="font-size:34px;font-weight:800;letter-spacing:-1.2px;color:${col}">${adVal==null?'—':'±'+adVal+' rép'}</div>
+      <div style="font-size:12px;color:var(--tx2);flex:1">${!G.n?'Aucune série test enregistrée pour l\'instant.'
+        :`Moyenne de ${G.n} famille${G.n>1?'s':''} (|Δ| rép. D−G, sans annulation).`+
+          `<br><span style="color:var(--tx3)">Écart % absolu : ${G.absPct}% · signé : ${G.signed>0?'+':''}${G.signed}%</span>`}</div></div>
+    <div class="asym-stats">
+      <span class="abdg n2">N2 : ${G.counts.N2}</span>
+      <span class="abdg n1">N1 : ${G.counts.N1}</span>
+      <span class="abdg n0">N0 : ${G.counts.N0}</span>
+      <span class="abdg wt">Obs. : ${G.counts.WT}</span>
+    </div>`;
+  const ad=asymAdvice(G);
+  if(ad)b+=`<div style="margin-top:12px;padding:11px 12px;background:${ad.c}18;border-radius:11px;
+    border-left:3px solid ${ad.c};font-size:12.5px;line-height:1.55">${ad.t}</div>`;
   b+=`</div>`;
 
   const n=testEvery();
-  b+=`<div class="card"><div class="card-t">Comment l'écart est mesuré</div>
-    <div style="font-size:12.5px;line-height:1.65;color:var(--tx2)">
-    La règle 12 G / 10 D donne environ 20 % de répétitions en plus à gauche : comparer les séries normales
-    mesurerait la prescription, pas ta force. L'écart vient donc d'une <b>série test</b> : la 1re série de chaque
-    exercice prioritaire, ${n?`tous les <b>${n} jours</b>`:'<b>désactivée</b>'}. Même charge des deux côtés, gauche d'abord,
-    tempo normal, maximum de répétitions propres — on s'arrête quand la technique se dégrade.</div>
-    <div style="font-size:11.5px;color:var(--tx3);margin-top:9px">Écart = (droite − gauche) / moyenne des deux.
-    Positif : la droite domine. Fréquence modifiable dans Réglages.</div></div>`;
+  b+=`<div class="card"><div class="card-t">Protocole de test v7</div>
+    <div style="font-size:12.5px;line-height:1.6;color:var(--tx2)">
+    <b>Δ = répétitions droite − répétitions gauche</b>. Un test est comparable seulement avec la même charge de référence, la même amplitude et le même tempo; alterne le côté de départ (G→D puis D→G) et garde environ 60 s entre les côtés. Arrête avant toute dégradation technique, avec environ 2–3 répétitions en réserve. Les tests v7 seuls déterminent les niveaux; deux tests positifs consécutifs (Δ ≥ +2) peuvent maintenir ou rétablir N2, tandis que deux tests négatifs consécutifs (Δ ≤ −2) déclenchent une alerte d'inversion, sans surcharge gauche.</div>
+    <div style="font-size:11.5px;color:var(--tx3);margin-top:8px">Les anciens tests (cercle vide ○) restent affichés
+    en repère mais ne déclenchent pas de changement automatique.</div></div>`;
 
   Object.entries(TK).forEach(([k,name])=>{
-    const t=testsOf(k), du=daysUntilTest(k);
+    const info=asymInfo(k), t=testsOf(k), du=daysUntilTest(k);
     const st=du==null?'tests désactivés':du===0?'<b style="color:var(--teal)">test prévu à la prochaine séance</b>':`prochain test dans ${du} j`;
+    const lockBtn=`<button class="asym-lock ${info.locked?'on':''}" data-alock="${k}">${info.locked?'🔒 '+info.lock:'Auto'}</button>`;
     if(!t.length){
-      b+=`<div class="card"><div class="card-t">${esc(name)}</div>
+      b+=`<div class="card"><div class="asym-hdr"><div class="card-t">${esc(name)}</div>${lockBtn}</div>
+        <div style="margin-bottom:6px">${asymBadge(info)}</div>
         <div style="font-size:12.5px;color:var(--tx3)">Pas encore testé · ${st}</div></div>`;
       return;
     }
-    const last=t[t.length-1], c=Math.abs(last.gap)<5?'#27C776':Math.abs(last.gap)<15?'#F5A623':'#E94560';
-    const trend=t.length>1?last.gap-t[0].gap:null;
-    b+=`<div class="card"><div class="card-t">${esc(name)}</div>
-      <div style="display:flex;align-items:center;gap:11px;margin-bottom:4px">
-        <div style="font-size:26px;font-weight:800;color:${c};letter-spacing:-1px">${last.gap>0?'+':''}${last.gap}%</div>
-        <div style="font-size:11.5px;color:var(--tx2)">G ${last.rL} rép · D ${last.rR} rép à ${kgs(last.wL)} kg<br>${t.length} test${t.length>1?'s':''} · ${st}
-        ${trend!==null?`<br><span style="color:${Math.abs(last.gap)<Math.abs(t[0].gap)?'var(--green)':'var(--tx3)'}">${trend<0?'▼':'▲'} ${Math.abs(trend)} pts depuis le 1er test</span>`:''}</div>
+    const last=t[t.length-1];
+    const c=last.q==='invalid'?'var(--tx3)':Math.abs(last.delta)<=1?'#27C776':Math.abs(last.delta)<3?'#F5A623':'#E94560';
+    const qTxt=last.q==='ok'?' · contrôle OK':last.q==='no'?' · contrôle G à consolider':last.q==='invalid'?' · test invalide':'';
+    const ordTxt=last.ord?` · départ ${last.ord==='L'?'G':'D'}`:'';
+    const chartPts=t.filter(x=>x.valid).map(x=>({y:x.delta,l:fmtDate(x.ts),old:x.old}));
+    b+=`<div class="card"><div class="asym-hdr"><div class="card-t">${esc(name)}</div>${lockBtn}</div>
+      <div style="margin-bottom:8px">${asymBadge(info)}</div>
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px">
+        <div style="font-size:26px;font-weight:800;color:${c};letter-spacing:-1px">${last.delta>0?'+':''}${last.delta} rép</div>
+        <div style="font-size:11.5px;color:var(--tx2)">G ${last.rL} · D ${last.rR} à ${kgs(last.wL)} kg (${last.gap>0?'+':''}${last.gap}%)${ordTxt}${qTxt}<br>${t.length} test${t.length>1?'s':''} · ${st}</div>
       </div>
-      ${t.length>1?lineChart([{c,fill:1,pts:t.map(x=>({y:x.gap,l:fmtDate(x.ts)}))}])+
-        '<div class="lg"><span>Écart D − G (%) · 0 = équilibre</span></div>':''}</div>`;
+      <div style="font-size:12px;color:var(--tx2);background:var(--bg3);border-radius:9px;padding:8px 10px;line-height:1.45">${esc(info.reason)}</div>
+      ${chartPts.length>1?lineChart([{c,fill:1,pts:chartPts}],{min:-1,max:1,c:'#27C776'})+
+        '<div class="lg"><span>Δ = rép. D − G</span><span><i style="background:#27C77655"></i>zone de parité (−1 à +1)</span><span>○ ancien protocole</span></div>':''}</div>`;
   });
   $('#asymBody').innerHTML=b;
+  $$('#asymBody [data-alock]').forEach(btn=>btn.onclick=()=>{
+    const tk=btn.dataset.alock;
+    const cur=(DB.asymLock||{})[tk]||null;
+    const next=!cur?'N1':cur==='N1'?'N2':null;
+    DB.asymLock=DB.asymLock||{};
+    if(next)DB.asymLock[tk]=next;else delete DB.asymLock[tk];
+    save();
+    toast(next?`${TK[tk]} : verrouillé en ${next}`:`${TK[tk]} : retour en mode Auto`);
+    renderAsym();
+  });
 }
 
 /* ==========================================================================
@@ -1696,10 +1878,15 @@ function buildLog(e){
 function markTests(){
   const seen={};
   EX.forEach(e=>{
-    if(!e.tk||!e.p||seen[e.tk]||(W.skipT||{})[e.tk]||!testDue(e.tk))return;
+    if(!e.tk||seen[e.tk]||(W.skipT||{})[e.tk]||!testDue(e.tk))return;
     seen[e.tk]=1;
     const s=W.log[e.id][0];
-    if(s&&!s.d&&isNorm(s)){s.t=1;s.rL=0;s.rR=0;}
+    if(s&&!s.d&&isNorm(s)){
+      s.t=1;s.rL=0;s.rR=0;s.proto=ASYM_PROTO;
+      s.ord=nextTestOrder(e.tk);s.q=null;
+      const ref=(DB.testLoads||{})[e.tk];
+      if(ref!=null&&!e.bw){s.wL=+ref;s.wR=+ref;}
+    }
   });
 }
 /* ajuste les séries enregistrées au programme courant (séries modifiées dans les réglages) */
@@ -1734,13 +1921,14 @@ function resumeDraft(auto){
   const now=Date.now();
   W={sid:d.sid,start:d.start||now,end:null,log:d.log||{},note:d.note||'',exp:d.exp||0,
      pr:d.pr||{},skipT:d.skipT||{},sep:d.sep||{},alt:d.alt||{...(DB.alt||{})},lvl:d.lvl||{...(DB.lvl||{})},
+     testSwap:!!d.testSwap,
      rot:d.rot||rotFromLog(d.sid,d.log)||nextRot(d.sid),
      /* temps actif jusqu'au dernier enregistrement ; le temps hors écran ne compte pas */
      active:(d.active||0)+(d.visSince&&d.lastSeen?Math.max(0,d.lastSeen-d.visSince):0),
      visSince:visible()?now:null,lastSeen:now,rest:d.rest||null};
   if(W.rest&&now-W.rest.end>15*60e3)W.rest=null;
   if(W.rest){W.rest.seen=0;}
-  EX=sessionEx(s,W.exp,W.alt,W.rot,W.lvl);
+  EX=sessionEx(s,W.exp,W.alt,W.rot,W.lvl,W.testSwap);
   fitLogs();
   STEPS=buildSteps();
   IDX=clamp(d.idx||0,0,STEPS.length-1);
@@ -1759,9 +1947,10 @@ function startWorkout(sid,express){
   if(DB.draft&&woSets(DB.draft)>0&&!confirm('Une séance est déjà en cours. La remplacer ?'))return;
   const s=PROG.find(x=>x.id===sid);if(!s)return;
   const now=Date.now();
+  const swapMil=false;
   W={sid,start:now,end:null,log:{},note:'',exp:express?1:0,pr:{},skipT:{},sep:{},alt:{...(DB.alt||{})},lvl:{...(DB.lvl||{})},
-     rot:nextRot(sid),active:0,visSince:visible()?now:null,lastSeen:now,rest:null};
-  EX=sessionEx(s,express,W.alt,W.rot,W.lvl);IDX=0;
+     testSwap:swapMil,rot:nextRot(sid),active:0,visSince:visible()?now:null,lastSeen:now,rest:null};
+  EX=sessionEx(s,express,W.alt,W.rot,W.lvl,swapMil);IDX=0;
   EX.forEach(e=>{W.log[e.id]=buildLog(e);});
   markTests();
   STEPS=buildSteps();
@@ -1793,6 +1982,7 @@ function exHead(e,lab){
     <span class="tag l">${normCount(e.id)} séries${e.xl?' + 1 gauche seule':''} · ${targetText(e)}</span>
     <span class="tag l">${e.bw?'Poids de corps':loadText(e)}</span>
     ${lab?'':`<span class="tag l">Repos ${restOf(e)} s</span>`}
+    ${e.asym?asymBadge(e.asym):''}
     ${e.p?'<span class="tag p">◄ PRIORITÉ GAUCHE</span>':''}
     ${e.e?'<span class="tag e">EXCENTRIQUE 4 s · GAUCHE</span>':''}
   </div></div>`;
@@ -1804,9 +1994,9 @@ function lastLine(e){
 function setRow(e,i,lab){
   const s=W.log[e.id][i],U=isU(e)&&!s.lo;
   const val=f=>s.t&&!s[f]?'':s[f];
-  const ph=s.t?' placeholder="max"':'';
+  const ph=s.t?' placeholder="rép. propres"':'';
   const name=lab?`<b>${esc(e.sn||e.n)}</b> · `:'';
-  const kind=s.t?'<b>SÉRIE TEST</b> · max propre, même charge'
+  const kind=s.t?'<b>SÉRIE TEST</b> · répétitions propres, sous-maximales'
     :s.lo?`<b>GAUCHE SEULE</b>${s.x?' · série en plus':''} · `+(e.u?`${e.repL} rép.`:targetText(e))
     :s.x?`<b>SÉRIE EN PLUS</b> · ${targetText(e)}`
     :`${lab?'':'Cible : '}${targetText(e)}`;
@@ -1818,7 +2008,11 @@ function setRow(e,i,lab){
       ${s.x&&!s.d?`<button class="skt" data-del="${i}" data-e="${e.id}" aria-label="Retirer cette série">Retirer</button>`:''}
       <button class="chk" data-t="${i}" data-e="${e.id}" aria-label="Valider la série"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></button>
     </div>`;
-  if(s.t)h+=`<div class="tnote">Gauche d'abord, tempo normal identique des deux côtés${e.e?' (pas d\'excentrique lent sur cette série)':''}. Arrête-toi dès que la technique se dégrade.</div>`;
+  if(s.t){
+    const ordTxt=s.ord==='R'?"DROITE d'abord, repos ~60 s, puis GAUCHE":"GAUCHE d'abord, repos ~60 s, puis DROITE";
+    const refL=(!e.bw&&e.tk&&DB.testLoads&&DB.testLoads[e.tk]!=null)?` · Réf. : <b>${kgs(DB.testLoads[e.tk])} kg</b>`:'';
+    h+=`<div class="tnote"><b>${ordTxt}</b><span class="tord">${s.ord==='R'?'D → G':'G → D'}</span>${refL}<br>Même charge de référence, même amplitude et même tempo. Arrête avant toute dégradation technique, en gardant environ 2–3 répétitions en réserve.</div>`;
+  }
   const inp=(f,mode)=>`<div class="f"><input type="number" inputmode="${mode==='kg'?'decimal':'numeric'}"${mode==='kg'?' step="0.5"':''} data-e="${e.id}" data-f="${f}" data-i="${i}" value="${mode==='kg'?s[f]:val(f)}"${mode==='kg'?'':ph}><span class="u">${mode==='kg'?'kg':'rép'}</span></div>`;
   if(U){
     h+=`<div class="inps">
@@ -1830,6 +2024,15 @@ function setRow(e,i,lab){
     h+=`<div class="inps"><div class="side" style="border-left:3px solid var(--tx3)">
       <div class="lb">SÉRIE</div><div class="fields">${inp('rL')}${e.bw?'':inp('wL','kg')}</div></div></div>`;
   }
+  if(s.t&&U&&s.rL>0&&s.rR>0){
+    const eq=Math.abs(s.rR-s.rL)<=1;
+    h+=`<div class="tqual"><div class="tq-lbl">${eq?'Gauche aussi propre et stable que la droite ?':'Conditions de test valables ?'}</div>
+      <div class="tq-row">
+        ${eq?`<button type="button" class="${s.q==='ok'?'on-ok':''}" data-q="ok" data-e="${e.id}" data-i="${i}">Oui</button>
+              <button type="button" class="${s.q==='no'?'on-no':''}" data-q="no" data-e="${e.id}" data-i="${i}">Non</button>`:''}
+        <button type="button" class="${s.q==='invalid'?'on-inv':''}" data-q="invalid" data-e="${e.id}" data-i="${i}">Invalide</button>
+      </div></div>`;
+  }
   return h+`</div>`;
 }
 function addBtn(e,lab){
@@ -1837,7 +2040,8 @@ function addBtn(e,lab){
 }
 function singleHtml(e){
   let h=exHead(e);
-  if(isU(e))h+=`<div class="rule">Gauche d'abord, puis droite sans pause. Le repos se prend après les deux côtés.</div>`;
+  if(e.asymCue)h+=`<div class="rule" style="border-left:3px solid ${e.asym&&e.asym.lvl==='N0'?'var(--green)':'var(--gold)'}">${esc(e.asymCue)}</div>`;
+  else if(isU(e))h+=`<div class="rule">Gauche d'abord, puis droite sans pause. Le repos se prend après les deux côtés.</div>`;
   if(e.xl)h+=`<div class="rule">Série gauche seule après les séries normales : même charge, maximum de répétitions propres.</div>`;
   if(e.pg==='pomp')h+=`<div class="rule">Corps gainé, descente en 3 s. Mains sur les haltères seulement si elles ne roulent pas ; sinon, mains au sol.</div>`;
   if(e.id==='s3_couche')h+=`<div class="rule">Charge au maximum du kit : descente en 3 s, 1 s de pause en bas, dernière série à une répétition de l'échec.</div>`;
@@ -1887,6 +2091,10 @@ function drawStep(){
 
   $$('#rBody [data-t]').forEach(b=>b.onclick=()=>toggleSet(b.dataset.e,+b.dataset.t));
   $$('#rBody [data-skip]').forEach(b=>b.onclick=()=>skipTest(b.dataset.e,+b.dataset.skip));
+  $$('#rBody [data-q]').forEach(b=>b.onclick=()=>{
+    const a=W.log[b.dataset.e], i=+b.dataset.i, val=b.dataset.q;
+    if(a&&a[i]){a[i].q=(a[i].q===val?null:val);saveDraft();drawStep();}
+  });
   $$('#rBody [data-del]').forEach(b=>b.onclick=()=>delSet(b.dataset.e,+b.dataset.del));
   $$('#rBody [data-add]').forEach(b=>b.onclick=()=>askAdd(b.dataset.add));
   $$('#rBody [data-rot]').forEach(b=>b.onclick=()=>switchRot(b.dataset.rot));
@@ -1900,14 +2108,14 @@ function drawStep(){
   });
   $$('#rBody input').forEach(inp=>{
     inp.onchange=()=>{const v=parseFloat(inp.value),i=+inp.dataset.i,f=inp.dataset.f,a=W.log[inp.dataset.e];
-      if(a&&a[i]){a[i][f]=isNaN(v)?0:v;saveDraft();}};
+      if(a&&a[i]){a[i][f]=isNaN(v)?0:v;saveDraft();if(a[i].t)drawStep();}};
     inp.onfocus=()=>inp.select();
   });
 }
 /* recalcule les exercices (variante changée) en gardant l'étape courante */
 function refreshEx(){
   const s=PROG.find(x=>x.id===W.sid),curId=stepEx(STEPS[IDX])[0].id;
-  EX=sessionEx(s,W.exp,W.alt,W.rot,W.lvl);fitLogs();
+  EX=sessionEx(s,W.exp,W.alt,W.rot,W.lvl,W.testSwap);fitLogs();
   STEPS=buildSteps();IDX=Math.max(0,stepOf(curId));
 }
 /* alternance : faire l'autre exercice aujourd'hui (tant qu'aucune série n'est validée) */
@@ -1918,7 +2126,7 @@ function switchRot(r){
   if(curE&&(W.log[curE.id]||[]).some(x=>x.d))return;
   if(curE)delete W.log[curE.id];
   W.rot=r;
-  EX=sessionEx(s,W.exp,W.alt,W.rot,W.lvl);fitLogs();
+  EX=sessionEx(s,W.exp,W.alt,W.rot,W.lvl,W.testSwap);fitLogs();
   STEPS=buildSteps();IDX=clamp(keep,0,STEPS.length-1);
   const ne=EX.find(e=>e.rot);
   saveDraft();drawStep();toast(ne?'Aujourd\'hui : '+exName(ne):'');
@@ -1926,13 +2134,10 @@ function switchRot(r){
 /* série en plus : ne compte pas pour la progression */
 function askAdd(id){
   const e=EX.find(x=>x.id===id);if(!e)return;
-  if(!isU(e)){addSet(id,0);return;}
   openSheet(`<h2>Ajouter une série</h2><div class="sh-sub">${esc(exName(e))}</div>
-    <button class="btn" onclick="closeSheet();addSet('${id}',0)">Les deux côtés</button>
-    <button class="btn sec" style="margin-top:8px" onclick="closeSheet();addSet('${id}',1)">Gauche seule</button>
+    <button class="btn" onclick="closeSheet();addSet('${id}',0)">Ajouter des deux côtés</button>
     <button class="btn gho" style="margin-top:8px" onclick="closeSheet()">Annuler</button>
-    <div style="font-size:11.5px;color:var(--tx3);margin-top:12px;line-height:1.5">La série ajoutée compte dans l'historique et le tonnage,
-      mais pas dans la règle de progression.</div>`);
+    <div style="font-size:11.5px;color:var(--tx3);margin-top:12px;line-height:1.5">N'ajoute pas de série unilatérale supplémentaire : respecte le volume prévu et les décisions du suivi.</div>`);
 }
 function addSet(id,lo){
   if(!W||!W.log[id])return;
@@ -1973,8 +2178,19 @@ function toggleSet(id,i){
   if(!W||!W.log[id])return;
   const e=EX.find(x=>x.id===id),s=W.log[id][i];if(!e||!s)return;
   if(!s.d&&s.t&&(!(s.rL>0)||(isU(e)&&!(s.rR>0)))){
-    toast('Série test : saisis ton maximum des deux côtés',2600);return;}
+    toast('Série test : saisis les répétitions propres des deux côtés',2600);return;}
+  if(!s.d&&s.t&&isU(e)&&!e.bw&&!sameTestLoad(s)){
+    toast('Série test : la charge doit être identique des deux côtés',2800);return;}
+  if(!s.d&&s.t&&isU(e)&&Math.abs((s.rR||0)-(s.rL||0))<=1&&!['ok','no','invalid'].includes(s.q)){
+    toast('Série test : indique aussi si le contrôle gauche est aussi propre et stable',3000);return;}
+  if(!s.d&&s.t&&e.tk&&!e.bw&&s.q!=='invalid'){
+    const ref=(DB.testLoads||{})[e.tk];
+    if(ref!=null&&Math.abs((s.wL||0)-ref)>0.01){toast('Série test : utilise la charge de référence mémorisée pour cette famille',3200);return;}
+  }
   s.d=s.d?0:1;
+  if(s.d&&s.t&&e.tk&&!e.bw&&s.q!=='invalid'&&(DB.testLoads||{})[e.tk]==null){
+    DB.testLoads=DB.testLoads||{};DB.testLoads[e.tk]=+s.wL;
+  }
   const row=$(`#rBody .setr[data-e="${id}"][data-i="${i}"]`);
   if(row)row.classList.toggle('done',!!s.d);
   if(s.d){
@@ -2021,7 +2237,7 @@ function restLabel(nx,si){
   else a='PUIS SÉRIE NON VALIDÉE';
   const from=stepEx(STEPS[si])[0].cid;
   return {a,b:setName(e,i),
-    c:(e.bw?'poids de corps':loadText(e))+' · '+(s&&s.t?'série test : max propre':s.lo?'gauche seule, max propre':targetText(e)),
+    c:(e.bw?'poids de corps':loadText(e))+' · '+(s&&s.t?'série test : répétitions propres, 2–3 en réserve':s.lo?'gauche seule, répétitions propres':targetText(e)),
     d:e.cid!==from?'🔧 Changement de disques : '+cfgLabel(CFG[e.cid]):''};
 }
 
@@ -2119,7 +2335,7 @@ function finish(){
     DB.draft=null;save();quitRun();return;}
   const vol=woVol(W),mins=Math.round(activeMs()/60000);
   const done=Object.values(W.log).filter(a=>(a||[]).some(s=>s.d)).length;
-  const tests=Object.entries(W.log).flatMap(([id,a])=>(a||[]).filter(s=>s.d&&s.t).map(s=>({id,g:gapOf(s)})));
+  const tests=Object.entries(W.log).flatMap(([id,a])=>(a||[]).filter(s=>s.d&&s.t).map(s=>({id,g:gapOf(s),d:deltaOf(s)})));
   openSheet(`<h2>Séance terminée 💪</h2><div class="sh-sub">${done} exercice${done>1?'s':''} travaillé${done>1?'s':''}.</div>
     <div class="grid g3" style="margin-bottom:6px">
       <div class="st"><div class="v acc">${n}</div><div class="l">Séries</div></div>
@@ -2128,7 +2344,7 @@ function finish(){
     </div>
     <div style="font-size:11px;color:var(--tx3);margin-bottom:14px">Minutes passées dans l'application (le temps hors écran ne compte pas).</div>
     ${tests.length?`<div class="card"><div class="card-t">Séries test</div>${tests.map(t=>
-      `<div class="exline"><div>${esc(EXI[t.id].n)}</div><div class="r">${t.g==null?'—':(t.g>0?'+':'')+t.g+' %'}</div></div>`).join('')}</div>`:''}
+      `<div class="exline"><div>${esc(EXI[t.id].n)}</div><div class="r">${t.d==null?'—':'Δ '+(t.d>0?'+':'')+t.d+' rép'+(t.g!=null?' ('+(t.g>0?'+':'')+t.g+'%)':'')}</div></div>`).join('')}</div>`:''}
     <div class="card-t">Note (optionnel)</div>
     <textarea class="tin" id="woNote" rows="3" placeholder="Sensations, douleurs, remarques…"></textarea>
     <button class="btn" style="margin-top:14px" onclick="saveWo()">Enregistrer la séance</button>
@@ -2139,7 +2355,7 @@ function saveWo(){
   pauseClock();
   W.end=Date.now();
   const n=$('#woNote');W.note=(n&&n.value.trim())||'';
-  const rec={sid:W.sid,start:W.start,end:W.end,log:W.log,note:W.note,exp:W.exp||0,v:APP_VERSION,pv:'v6',
+  const rec={sid:W.sid,start:W.start,end:W.end,log:W.log,note:W.note,exp:W.exp||0,v:APP_VERSION,pv:'v7',
     act:W.active||0,est:doneEst(),sep:W.sep||{},alt:W.alt||{},lvl:W.lvl||{},rot:W.rot||null};
   DB.workouts.push(rec);DB.draft=null;save();
   closeSheet();quitRun();go('home');toast('Séance enregistrée ✓');
@@ -2163,8 +2379,7 @@ function renderSet(){
       <div class="bar"><i style="width:${pct}%;background:${col}"></i></div></div>`;
   });
   h+=`<div style="font-size:11.5px;color:var(--tx3);margin-top:9px;line-height:1.55">
-    Séries directes réalisées / planifiées cette semaine. Pas de cible universelle : l'ACSM 2026 décrit
-    une tendance (plus de volume favorise l'hypertrophie), pas un seuil à atteindre.</div></div>`;
+    Séries directes réalisées / planifiées cette semaine. Ce repère décrit le plan sélectionné; il ne faut pas chercher à dépasser le volume prévu.</div></div>`;
 
   h+=`<div class="card"><div class="card-t">Mon matériel</div>
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
@@ -2225,11 +2440,7 @@ function renderSet(){
         <select class="sel sm" data-so="${e.id}">${[1,2,3,4,5].map(n=>`<option value="${n}"${n===v?' selected':''}>${n}</option>`).join('')}</select></div>`;
     }));
   });
-  const lc=EXI.s2_legcurl;
   h+=`<div class="ssec">Variante</div>
-    <label class="lrow" style="cursor:pointer"><div class="ln"><b>${esc(lc.n)} à une jambe</b>
-      <div>À activer quand tu fais ${lc.rMax} répétitions sur toutes les séries (gauche d'abord).</div></div>
-      <input type="checkbox" id="altLeg"${(DB.alt||{}).s2_legcurl?' checked':''} style="width:22px;height:22px;accent-color:var(--acc)"></label>
     <label class="lrow"><div class="ln"><b>Pompes : niveau</b>
       <div>Proposé automatiquement à ${EXI.s3_pompes.rMax} répétitions sur les 3 séries.</div></div>
       <select class="sel" id="lvlP" style="width:auto;flex:0 0 auto;max-width:190px">${PLV.map((t,k)=>
@@ -2259,15 +2470,20 @@ function renderSet(){
     <div style="font-size:11.5px;color:var(--tx3);margin-top:8px">Le chronomètre de séance ne compte que le temps passé dans l'application.</div></div>`;
 
   const te=testEvery();
-  h+=`<div class="card"><div class="card-t">Test d'asymétrie</div>
+  h+=`<div class="card"><div class="card-t">Cadre de pratique</div><div style="font-size:12px;color:var(--tx2);line-height:1.6">Technique avant charge. Prévoir un échauffement dynamique, un encadrement compétent, une récupération suffisante et une progression graduelle. Commencer avec un volume réduit si la technique n'est pas encore stable; ne pas chercher l'échec musculaire ni tester une répétition maximale.</div></div>
+
+  <div class="card"><div class="card-t">Test d'asymétrie</div>
     <div style="font-size:12px;color:var(--tx2);margin-bottom:10px;line-height:1.55">
-    La 1re série de chaque exercice prioritaire devient une série test : même charge des deux côtés,
-    maximum de répétitions propres. C'est la seule mesure fiable de l'écart, car les séries normales
-    imposent volontairement plus de répétitions à gauche.</div>
+    La 1re série de chaque famille suivie (<code>TK</code>) devient une série test : même charge des deux côtés,
+    départ alterné G/D, repos ~60 s entre les côtés. L'application adapte automatiquement le niveau
+    (<b>N2 Rattrapage</b> → <b>N1 Consolidation</b> → <b>N0 Entretien</b>, test tous les 30 j en N0) sur l'ensemble des tests v7 valides
+    (deux tests consécutifs requis pour un changement de niveau).</div>
     <select class="sel" id="testEv">
       ${[[0,'Désactivé'],[7,'Chaque semaine'],[14,'Toutes les 2 semaines (recommandé)'],[21,'Toutes les 3 semaines'],[28,'Toutes les 4 semaines']]
         .map(([v,l])=>`<option value="${v}"${te===v?' selected':''}>${l}</option>`).join('')}
-    </select></div>`;
+    </select>
+    <button class="btn gho sm" id="resetTestLoads" style="width:100%;margin-top:9px">Réinitialiser les charges de référence des tests</button>
+    <div style="font-size:11px;color:var(--tx3);margin-top:7px">À utiliser seulement si tu changes volontairement la charge de référence d'une famille; les anciens résultats restent dans l'historique.</div></div>`;
 
   h+=`<div class="card"><div class="card-t">Calculateur de disques</div>
     <div style="display:flex;gap:8px;align-items:center;margin-bottom:11px">
@@ -2306,7 +2522,7 @@ function renderSet(){
   h+=`<div class="card"><div class="card-t">Zone sensible</div>
     <button class="btn dan" onclick="wipe()">Effacer toutes les données</button></div>
     <div style="text-align:center;color:var(--tx3);font-size:11px;padding:14px 0 4px;line-height:1.7">
-      Asymétrie · Suivi — v${APP_VERSION} · programme v7<br>Basé sur l'ACSM Position Stand 2026<br>
+      Asymétrie · Suivi — v${APP_VERSION} · programme v7<br>Progression technique, suivi local et historique conservé<br>
       Données stockées uniquement sur cet appareil</div>`;
 
   $('#setBody').innerHTML=h;
@@ -2332,7 +2548,6 @@ function bindSettings(){
     DB.setsOv=DB.setsOv||{};if(v===e.sets)delete DB.setsOv[e.id];else DB.setsOv[e.id]=v;save();
     toast(`${e.n} : ${v} série${v>1?'s':''}`);renderSet();});
   $('#resetSets').onclick=()=>{DB.setsOv={};save();toast('Séries du programme rétablies');renderSet();};
-  $('#altLeg').onchange=e=>{applySuggestion({kind:'alt',id:'s2_legcurl',v:e.target.checked?1:0});};
   $('#lvlP').onchange=e=>{applySuggestion({kind:'lvl',id:'s3_pompes',v:+e.target.value});};
   $('#volR').oninput=e=>{$('#volV').textContent=e.target.value+' %';};
   const testSound=()=>{const c=audio();if(!c){toast('Son indisponible sur ce navigateur');return;}
@@ -2341,6 +2556,7 @@ function bindSettings(){
   $('#volR').onchange=e=>{DB.vol=+e.target.value;save();testSound();};
   $('#volT').onclick=()=>{testSound();buzz([300,120,300]);};
   $('#testEv').onchange=e=>{DB.testEvery=+e.target.value;save();toast('Fréquence du test mise à jour');};
+  $('#resetTestLoads').onclick=()=>{if(!confirm('Réinitialiser les charges de référence ? Les prochains tests définiront une nouvelle référence.'))return;DB.testLoads={};save();toast('Références des tests réinitialisées');renderSet();};
 
   const doCalc=()=>{
     const t=parseFloat($('#calcT').value),n=+$('#calcN').value,out=$('#calcOut');
